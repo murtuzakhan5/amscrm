@@ -30,7 +30,9 @@ import { Attendance } from '../pages/admin/Attendance';
 import { Reports } from '../pages/admin/Reports';
 import { ActivityLogs } from '../pages/admin/ActivityLogs';
 import { Settings } from '../pages/admin/Settings';
+import { Commissions } from '../pages/admin/Commissions';
 import { MyProfile } from '../pages/employee/MyProfile';
+import { FollowUpClients } from '../pages/employee/FollowUpClients';
 import { NotificationsPage } from '../pages/NotificationsPage';
 
 // Default Index Dispatcher
@@ -98,6 +100,7 @@ export const AppRoutes = () => {
         />
 
         <Route path="leads" element={<Leads />} />
+        <Route path="follow-ups" element={<FollowUpClients />} />
         <Route path="leads/:id" element={<LeadDetail />} />
 
         <Route
@@ -129,6 +132,15 @@ export const AppRoutes = () => {
           element={
             <RoleGuard allowedRoles={['admin', 'manager']}>
               <Reports />
+            </RoleGuard>
+          }
+        />
+
+        <Route
+          path="commissions"
+          element={
+            <RoleGuard allowedRoles={['admin']}>
+              <Commissions />
             </RoleGuard>
           }
         />

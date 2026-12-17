@@ -35,8 +35,26 @@ const dealSchema = new Schema(
     },
     currency: {
       type: String,
-      default: 'USD',
+      default: 'PKR',
       uppercase: true,
+    },
+    projectName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    projectStartDate: {
+      type: Date,
+      default: null,
+    },
+    projectEndDate: {
+      type: Date,
+      default: null,
+    },
+    linkedProject: {
+      type: Schema.Types.ObjectId,
+      ref: 'Project',
+      default: null,
     },
     owner: {
       type: Schema.Types.ObjectId,

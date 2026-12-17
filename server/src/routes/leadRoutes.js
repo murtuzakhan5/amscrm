@@ -26,8 +26,8 @@ router.get('/kanban', getKanbanLeads);
 router.get('/export/csv', exportLeadsToCsv);
 router.get('/:id', getLeadById);
 
-// Admin & Manager create/assign
-router.post('/', authorizeRoles('admin', 'manager'), createLead);
+// Create lead (employees can add their own follow-up clients; admin/manager can create & assign)
+router.post('/', createLead);
 router.patch('/:id/assign', authorizeRoles('admin', 'manager'), assignLead);
 router.post('/bulk-assign', authorizeRoles('admin', 'manager'), bulkAssignLeads);
 router.post('/:id/convert', authorizeRoles('admin', 'manager'), convertLeadToClient);

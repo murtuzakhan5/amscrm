@@ -21,6 +21,8 @@ import {
   ChevronRight,
   ShieldCheck,
   X,
+  Percent,
+  PhoneForwarded,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 
@@ -52,6 +54,12 @@ export const Sidebar = ({ isOpen, setIsOpen }) => {
       name: 'Leads Management',
       path: '/leads',
       icon: Target,
+      roles: ['admin', 'manager', 'employee'],
+    },
+    {
+      name: 'Follow-Up Clients',
+      path: '/follow-ups',
+      icon: PhoneForwarded,
       roles: ['admin', 'manager', 'employee'],
     },
     {
@@ -101,6 +109,12 @@ export const Sidebar = ({ isOpen, setIsOpen }) => {
       path: '/reports',
       icon: BarChart3,
       roles: ['admin', 'manager'],
+    },
+    {
+      name: 'Sales & Commissions',
+      path: '/commissions',
+      icon: Percent,
+      roles: ['admin'],
     },
     {
       name: 'Notifications',

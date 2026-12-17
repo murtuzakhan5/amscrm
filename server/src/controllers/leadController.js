@@ -55,6 +55,15 @@ export const getLeads = async (req, res, next) => {
     }
     if (priority) filter.priority = priority;
     if (source) filter.leadSource = source;
+    if (search) {
+      filter.$or = [
+        { clientName: { $regex: search, $options: 'i' } },
+        { companyName: { $regex: search, $options: 'i' } },
+        { phoneNumber: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } },
+        { leadId: { $regex: search, $options: 'i' } },
+      ];
+    }
     if (assignedTo && (req.user.role === 'admin' || req.user.role === 'manager')) {
       filter.assignedTo = assignedTo;
     }
@@ -182,26 +191,41 @@ export const createLead = async (req, res, next) => {
   try {
     const {
       clientName,
-      companyName,
-      email,
-      phoneNumber,
-      whatsappNumber,
+      companyName = '',
+      email = '',
+      phoneNumber = '',
+      whatsappNumber = '',
       leadSource = 'Website Form',
-      interestedService,
-      projectRequirements,
+      interestedService = 'Custom Software Development',
+      projectRequirements = '',
       estimatedBudget = 0,
-      currency = 'USD',
+      currency = 'PKR',
       priority = 'medium',
+      status = '',
       assignedTo = null,
+      nextFollowUpDate = null,
       notes = '',
     } = req.body;
 
-    if (!clientName || !email || !interestedService) {
+    if (!clientName || (!email && !phoneNumber)) {
       return sendError(res, {
         statusCode: 400,
-        message: 'Client name, email, and interested service are required.',
+        message: 'Client name and either phone number or email are required.',
       });
     }
+
+    const myEmployeeId = req.user.employee?._id || req.user.employee || null;
+    const resolvedAssignedTo =
+      req.user.role === 'employee' ? myEmployeeId : assignedTo || null;
+
+    const resolvedStatus =
+      status && LEAD_STATUSES.includes(status)
+        ? status
+        : nextFollowUpDate
+          ? 'follow_up_required'
+          : resolvedAssignedTo
+            ? 'assigned'
+            : 'new_lead';
 
     const leadId = await generateSequentialId(Lead, 'AMS-LEAD');
 
@@ -209,7 +233,7 @@ export const createLead = async (req, res, next) => {
       leadId,
       clientName,
       companyName,
-      email: email.toLowerCase().trim(),
+      email: email ? email.toLowerCase().trim() : '',
       phoneNumber,
       whatsappNumber,
       leadSource,
@@ -218,13 +242,26 @@ export const createLead = async (req, res, next) => {
       estimatedBudget,
       currency,
       priority,
-      status: assignedTo ? 'assigned' : 'new_lead',
-      assignedTo: assignedTo || null,
+      status: resolvedStatus,
+      assignedTo: resolvedAssignedTo,
+      nextFollowUpDate: nextFollowUpDate ? new Date(nextFollowUpDate) : null,
       notes: notes ? [{ text: notes, author: req.user._id }] : [],
       createdBy: req.user._id,
     });
 
     await lead.save();
+
+    if (nextFollowUpDate && resolvedAssignedTo) {
+      await LeadFollowUp.create({
+        lead: lead._id,
+        title: `Follow-up with ${clientName}`,
+        scheduledDate: new Date(nextFollowUpDate),
+        assignedTo: resolvedAssignedTo,
+        status: 'pending',
+        notes: notes || '',
+        createdBy: req.user._id,
+      });
+    }
 
     // Log activity
     await LeadActivity.create({
@@ -306,11 +343,13 @@ export const updateLead = async (req, res, next) => {
       estimatedBudget,
       currency,
       priority,
+      status,
+      nextFollowUpDate,
     } = req.body;
 
     if (clientName !== undefined) lead.clientName = clientName;
     if (companyName !== undefined) lead.companyName = companyName;
-    if (email !== undefined) lead.email = email.toLowerCase().trim();
+    if (email !== undefined) lead.email = email ? email.toLowerCase().trim() : '';
     if (phoneNumber !== undefined) lead.phoneNumber = phoneNumber;
     if (whatsappNumber !== undefined) lead.whatsappNumber = whatsappNumber;
     if (leadSource !== undefined) lead.leadSource = leadSource;
@@ -319,6 +358,10 @@ export const updateLead = async (req, res, next) => {
     if (estimatedBudget !== undefined) lead.estimatedBudget = estimatedBudget;
     if (currency !== undefined) lead.currency = currency;
     if (priority !== undefined) lead.priority = priority;
+    if (status !== undefined && LEAD_STATUSES.includes(status)) lead.status = status;
+    if (nextFollowUpDate !== undefined) {
+      lead.nextFollowUpDate = nextFollowUpDate ? new Date(nextFollowUpDate) : null;
+    }
 
     await lead.save();
 

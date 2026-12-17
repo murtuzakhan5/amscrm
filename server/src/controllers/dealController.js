@@ -1,5 +1,7 @@
 import { Deal, DEAL_STAGES } from '../models/Deal.js';
 import { Employee } from '../models/Employee.js';
+import { Client } from '../models/Client.js';
+import { Project } from '../models/Project.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
 import { logAudit } from '../services/auditService.js';
 import { getRecordFilter } from '../middleware/recordAuth.js';
@@ -21,12 +23,22 @@ export const getDeals = async (req, res, next) => {
       .populate('owner', 'fullName email designation department')
       .populate('closedBy', 'fullName email designation department')
       .populate('lead', 'clientName companyName leadId')
-      .populate('client', 'name companyName')
+      .populate('client', 'name companyName phoneNumber email')
+      .populate('linkedProject', 'projectName status startDate deadline budget initialAmountReceived completionPaymentReceived')
       .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 });
+
+    // Also include standalone projects (without linkedDeal) so all received payments reflect in Total Sales
+    const standaloneProjects = await Project.find({ linkedDeal: null }).select(
+      'initialAmountReceived completionPaymentReceived budget'
+    );
+    const standaloneProjectRevenue = standaloneProjects.reduce(
+      (sum, p) => sum + (p.initialAmountReceived || 0) + (p.completionPaymentReceived || 0),
+      0
+    );
 
     // Aggregate summary metrics
     let totalDealValue = 0;
-    let totalActualRevenue = 0;
+    let totalActualRevenue = standaloneProjectRevenue;
     let wonDealValue = 0;
 
     deals.forEach((deal) => {
@@ -90,19 +102,28 @@ export const createDeal = async (req, res, next) => {
       title,
       lead = null,
       client = null,
+      clientName = '',
+      clientCompany = '',
+      clientPhone = '',
+      clientEmail = '',
       value,
-      currency = 'USD',
+      currency = 'PKR',
       owner,
       closedBy,
       isDirectClosed = false,
       stage = 'qualification',
       expectedCloseDate,
       probability = 50,
+      actualRevenueReceived = 0,
+      projectName = '',
+      projectStartDate = null,
+      projectEndDate = null,
+      createProject = false,
       notes = '',
     } = req.body;
 
-    if (!title || value === undefined || !expectedCloseDate) {
-      return sendError(res, { statusCode: 400, message: 'Deal title, value, and expected close date are required.' });
+    if (!title || value === undefined || (!expectedCloseDate && !projectEndDate)) {
+      return sendError(res, { statusCode: 400, message: 'Deal title, value, and close/end date are required.' });
     }
 
     const dealOwner = owner || req.user.employee?._id || req.user.employee;
@@ -112,37 +133,108 @@ export const createDeal = async (req, res, next) => {
 
     const isWon = stage === 'won' || Boolean(isDirectClosed);
     const resolvedClosedBy = closedBy || (isWon ? dealOwner : null);
+    const totalVal = Number(value) || 0;
+    const receivedVal = Number(actualRevenueReceived) || 0;
+
+    let resolvedClientId = client || null;
+    if (!resolvedClientId && clientName) {
+      const createdClient = await Client.create({
+        name: clientName,
+        companyName: clientCompany,
+        email: clientEmail || `${clientName.toLowerCase().replace(/[^a-z0-9]/g, '')}@client.local`,
+        phoneNumber: clientPhone,
+        accountManager: dealOwner,
+        closedBy: resolvedClosedBy,
+        dealValue: totalVal,
+        actualRevenue: receivedVal,
+        paymentStatus:
+          receivedVal >= totalVal && totalVal > 0
+            ? 'fully_paid'
+            : receivedVal > 0
+              ? 'partially_paid'
+              : 'unpaid',
+        isDirectClosed: Boolean(isWon),
+        closedAt: isWon ? new Date() : null,
+      });
+      resolvedClientId = createdClient._id;
+    }
+
+    const resolvedCloseDate = expectedCloseDate || projectEndDate || new Date();
 
     const deal = await Deal.create({
       title,
       lead,
-      client,
-      value: Number(value),
+      client: resolvedClientId,
+      value: totalVal,
       currency,
       owner: dealOwner,
       closedBy: resolvedClosedBy,
-      isDirectClosed: Boolean(isDirectClosed),
+      isDirectClosed: Boolean(isDirectClosed || isWon),
       closedAt: isWon ? new Date() : null,
-      stage,
-      expectedCloseDate: new Date(expectedCloseDate),
+      stage: isWon ? 'won' : stage,
+      expectedCloseDate: new Date(resolvedCloseDate),
       probability: isWon ? 100 : Number(probability),
-      status: stage === 'won' ? 'won' : stage === 'lost' ? 'lost' : 'open',
+      status: isWon ? 'won' : stage === 'lost' ? 'lost' : 'open',
+      actualRevenueReceived: receivedVal,
+      paymentStatus:
+        receivedVal >= totalVal && totalVal > 0
+          ? 'fully_paid'
+          : receivedVal > 0
+            ? 'partially_paid'
+            : 'unpaid',
+      projectName: projectName || title,
+      projectStartDate: projectStartDate ? new Date(projectStartDate) : isWon ? new Date() : null,
+      projectEndDate: projectEndDate ? new Date(projectEndDate) : null,
       notes,
       createdBy: req.user._id,
     });
+
+    if (isWon && createProject && resolvedClientId) {
+      const proj = await Project.create({
+        projectName: projectName || title,
+        client: resolvedClientId,
+        projectManager: dealOwner,
+        salesAgent: resolvedClosedBy || dealOwner,
+        linkedDeal: deal._id,
+        startDate: projectStartDate ? new Date(projectStartDate) : new Date(),
+        deadline: new Date(projectEndDate || resolvedCloseDate),
+        budget: totalVal,
+        initialAmountReceived: receivedVal,
+        completionPaymentReceived: 0,
+        currency,
+        status: 'in_progress',
+        notes,
+        paymentHistory:
+          receivedVal > 0
+            ? [
+                {
+                  amount: receivedVal,
+                  type: 'initial',
+                  notes: 'Initial payment received at deal closing',
+                  recordedBy: req.user._id,
+                },
+              ]
+            : [],
+        createdBy: req.user._id,
+      });
+      deal.linkedProject = proj._id;
+      await deal.save();
+    }
 
     await logAudit({
       action: 'DEAL_CREATED',
       entityType: 'Deal',
       entityId: deal._id,
       performedBy: req.user._id,
-      details: { title, value, owner: dealOwner, closedBy: resolvedClosedBy },
+      details: { title, value: totalVal, owner: dealOwner, closedBy: resolvedClosedBy },
       req,
     });
 
     const populated = await Deal.findById(deal._id)
       .populate('owner', 'fullName email designation department')
-      .populate('closedBy', 'fullName email designation department');
+      .populate('closedBy', 'fullName email designation department')
+      .populate('client', 'name companyName phoneNumber email')
+      .populate('linkedProject', 'projectName status startDate deadline budget initialAmountReceived completionPaymentReceived');
 
     return sendSuccess(res, {
       statusCode: 201,

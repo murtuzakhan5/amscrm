@@ -37,7 +37,7 @@ const companySettingsSchema = new Schema(
     },
     currency: {
       type: String,
-      default: 'USD',
+      default: 'PKR',
     },
     departments: {
       type: [String],

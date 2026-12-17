@@ -10,6 +10,7 @@ import {
   ExternalLink,
   LogOut,
   Calendar,
+  AlertCircle,
 } from 'lucide-react';
 import api from '../../services/api';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -74,6 +75,7 @@ export const EmployeeDashboard = () => {
   const cards = data?.cards || {};
   const attendance = data?.attendanceToday;
   const recentLeads = data?.recentLeads || [];
+  const pendingFollowUps = data?.pendingFollowUps || [];
   const myTasks = data?.myTasks || [];
   const myMeetings = data?.myMeetings || [];
 
@@ -138,7 +140,14 @@ export const EmployeeDashboard = () => {
       </div>
 
       {/* Quick Personal Stat Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <StatCard
+          title="Pending Follow-Ups"
+          value={cards.pendingFollowUpsCount || 0}
+          icon={AlertCircle}
+          color="red"
+          subtitle="Due today or overdue"
+        />
         <StatCard
           title="Assigned Leads"
           value={cards.totalAssignedLeads || 0}
@@ -167,6 +176,85 @@ export const EmployeeDashboard = () => {
           color="green"
           subtitle="Closed won clients"
         />
+      </div>
+
+      {/* Pending Follow-Ups Alert Section */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-amber-200/80 dark:border-amber-900/40 shadow-sm">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 flex items-center justify-center">
+              <PhoneCall size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Pending Follow-Ups ({pendingFollowUps.length})
+              </h3>
+              <p className="text-xs text-slate-500">
+                Clients scheduled for follow-up today or overdue
+              </p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => navigate('/follow-ups')}>
+            Manage Follow-Ups
+          </Button>
+        </div>
+
+        {pendingFollowUps.length === 0 ? (
+          <p className="text-xs text-slate-400 py-4 text-center">
+            No pending follow-ups due right now. Great job!
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {pendingFollowUps.map((lead) => {
+              const latestNote =
+                lead.notes && lead.notes.length > 0
+                  ? lead.notes[lead.notes.length - 1]?.text
+                  : '';
+              const isOverdue =
+                lead.nextFollowUpDate &&
+                new Date(lead.nextFollowUpDate) < new Date(new Date().setHours(0, 0, 0, 0));
+
+              return (
+                <div
+                  key={lead._id}
+                  onClick={() => navigate('/follow-ups')}
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 px-3 rounded-xl cursor-pointer transition"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        {lead.clientName}
+                      </span>
+                      {lead.companyName && (
+                        <span className="text-[11px] text-slate-500">({lead.companyName})</span>
+                      )}
+                      <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                        {lead.phoneNumber}
+                      </span>
+                    </div>
+                    {latestNote && (
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">{latestNote}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Badge status={lead.status} />
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
+                        isOverdue
+                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}
+                    >
+                      {isOverdue ? 'Overdue: ' : 'Due Today: '}
+                      {new Date(lead.nextFollowUpDate).toLocaleDateString()}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Split Feeds: My Assigned Leads & My Tasks */}

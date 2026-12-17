@@ -269,7 +269,7 @@ export const Clients = () => {
             <div className="flex items-center gap-1.5">
               {c.dealValue > 0 ? (
                 <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">
-                  ${Number(c.dealValue).toLocaleString()}
+                  PKR {Number(c.dealValue).toLocaleString('en-PK')}
                 </span>
               ) : (
                 <span className="text-slate-400 text-xs">Standard Account</span>
@@ -732,7 +732,7 @@ export const Clients = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Total Sale / Contract Value ($) *
+                    Total Sale / Contract Value (PKR) *
                   </label>
                   <input
                     type="number"
@@ -747,7 +747,7 @@ export const Clients = () => {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Actual Revenue Received ($) *
+                    Actual Revenue Received (PKR) *
                   </label>
                   <input
                     type="number"

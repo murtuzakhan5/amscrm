@@ -5,20 +5,25 @@ import { z } from 'zod';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 
-const leadSchema = z.object({
-  clientName: z.string().min(2, 'Client name must be at least 2 characters'),
-  companyName: z.string().optional(),
-  email: z.string().email('Invalid email address'),
-  phoneNumber: z.string().optional(),
-  whatsappNumber: z.string().optional(),
-  leadSource: z.string().default('Website Form'),
-  interestedService: z.string().min(1, 'Interested service is required'),
-  projectRequirements: z.string().optional(),
-  estimatedBudget: z.coerce.number().min(0, 'Budget must be 0 or greater'),
-  currency: z.string().default('USD'),
-  priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
-  assignedTo: z.string().optional(),
-});
+const leadSchema = z
+  .object({
+    clientName: z.string().min(2, 'Client name must be at least 2 characters'),
+    companyName: z.string().optional(),
+    email: z.string().email('Invalid email address').or(z.literal('')).optional(),
+    phoneNumber: z.string().optional(),
+    whatsappNumber: z.string().optional(),
+    leadSource: z.string().default('Website Form'),
+    interestedService: z.string().min(1, 'Interested service is required'),
+    projectRequirements: z.string().optional(),
+    estimatedBudget: z.coerce.number().min(0, 'Budget must be 0 or greater'),
+    currency: z.string().default('PKR'),
+    priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
+    assignedTo: z.string().optional(),
+  })
+  .refine((data) => Boolean(data.phoneNumber?.trim() || data.email?.trim()), {
+    message: 'Phone number or Email is required',
+    path: ['phoneNumber'],
+  });
 
 const SERVICES = [
   'Custom Software Development',
@@ -65,8 +70,8 @@ export const LeadModal = ({
       leadSource: 'Website Form',
       interestedService: SERVICES[0],
       projectRequirements: '',
-      estimatedBudget: 5000,
-      currency: 'USD',
+      estimatedBudget: 50000,
+      currency: 'PKR',
       priority: 'medium',
       assignedTo: '',
     },
@@ -84,7 +89,7 @@ export const LeadModal = ({
         interestedService: initialData.interestedService || SERVICES[0],
         projectRequirements: initialData.projectRequirements || '',
         estimatedBudget: initialData.estimatedBudget || 0,
-        currency: initialData.currency || 'USD',
+        currency: initialData.currency || 'PKR',
         priority: initialData.priority || 'medium',
         assignedTo: initialData.assignedTo?._id || initialData.assignedTo || '',
       });
@@ -98,8 +103,8 @@ export const LeadModal = ({
         leadSource: 'Website Form',
         interestedService: SERVICES[0],
         projectRequirements: '',
-        estimatedBudget: 5000,
-        currency: 'USD',
+        estimatedBudget: 50000,
+        currency: 'PKR',
         priority: 'medium',
         assignedTo: '',
       });

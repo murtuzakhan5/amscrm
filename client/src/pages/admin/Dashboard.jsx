@@ -22,6 +22,7 @@ import { LeadGrowthChart } from '../../components/charts/LeadGrowthChart';
 import { LeadsByStatusChart } from '../../components/charts/LeadsByStatusChart';
 import { EmployeePerformanceChart } from '../../components/charts/EmployeePerformanceChart';
 import { CardSkeleton } from '../../components/common/Skeleton';
+import { formatPKR, formatPKRCompact } from '../../utils/currency';
 
 export const Dashboard = () => {
   const [data, setData] = useState(null);
@@ -136,10 +137,10 @@ export const Dashboard = () => {
           />
           <StatCard
             title="Deal Value"
-            value={`$${((cards.totalDealValue || 0) / 1000).toFixed(0)}k`}
+            value={formatPKRCompact(cards.totalDealValue || 0)}
             icon={TrendingUp}
             color="blue"
-            subtitle={`$${((cards.wonDealValue || 0) / 1000).toFixed(0)}k closed`}
+            subtitle={`${formatPKRCompact(cards.wonDealValue || 0)} closed`}
           />
           <StatCard
             title="Today's Meetings"
@@ -184,11 +185,11 @@ export const Dashboard = () => {
             subtitle="Development stage"
           />
           <StatCard
-            title="Received Revenue"
-            value={`$${((cards.actualRevenueReceived || 0) / 1000).toFixed(0)}k`}
+            title="Received Revenue (Total Sales)"
+            value={formatPKRCompact(cards.actualRevenueReceived || 0)}
             icon={TrendingUp}
             color="green"
-            subtitle="Actual collected"
+            subtitle="Actual collected (PKR)"
           />
         </div>
       )}

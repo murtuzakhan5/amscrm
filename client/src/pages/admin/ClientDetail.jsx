@@ -176,7 +176,7 @@ export const ClientDetail = () => {
               <Badge status={client.status} />
               {client.isDirectClosed && (
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 flex items-center gap-1">
-                  ⚡ Direct Won (${Number(client.dealValue || 0).toLocaleString()})
+                  ⚡ Direct Won (PKR {Number(client.dealValue || 0).toLocaleString('en-PK')})
                 </span>
               )}
               {client.nextFollowUpDate && (

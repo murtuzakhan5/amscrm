@@ -52,11 +52,41 @@ const projectSchema = new Schema(
       type: Number,
       default: 0,
     },
+    initialAmountReceived: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    completionPaymentReceived: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     currency: {
       type: String,
-      default: 'USD',
+      default: 'PKR',
       uppercase: true,
     },
+    salesAgent: {
+      type: Schema.Types.ObjectId,
+      ref: 'Employee',
+      default: null,
+      index: true,
+    },
+    linkedDeal: {
+      type: Schema.Types.ObjectId,
+      ref: 'Deal',
+      default: null,
+    },
+    paymentHistory: [
+      {
+        amount: { type: Number, required: true, min: 0 },
+        type: { type: String, enum: ['initial', 'milestone', 'completion'], default: 'initial' },
+        receivedAt: { type: Date, default: Date.now },
+        notes: { type: String, default: '' },
+        recordedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+      },
+    ],
     status: {
       type: String,
       enum: PROJECT_STATUSES,

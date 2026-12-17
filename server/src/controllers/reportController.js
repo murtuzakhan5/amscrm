@@ -25,10 +25,12 @@ export const getDashboardStats = async (req, res, next) => {
       todayMeetings,
       upcomingMeetings,
       pendingFollowups,
+      pendingLeadFollowups,
       pendingTasks,
       completedTasks,
       activeProjects,
       dealsAgg,
+      standaloneProjectsAgg,
       leadsByMonth,
       leadsBySource,
       employeePerformance,
@@ -51,6 +53,11 @@ export const getDashboardStats = async (req, res, next) => {
         status: 'pending',
         scheduledDate: { $lte: todayEnd },
       }),
+      Lead.countDocuments({
+        isDeleted: false,
+        nextFollowUpDate: { $ne: null, $lte: todayEnd },
+        status: { $nin: ['won', 'lost'] },
+      }),
       Task.countDocuments({
         status: { $in: ['todo', 'in_progress', 'in_review'] },
       }),
@@ -69,6 +76,17 @@ export const getDashboardStats = async (req, res, next) => {
               $sum: { $cond: [{ $eq: ['$status', 'won'] }, '$value', 0] },
             },
             actualRevenueReceived: { $sum: '$actualRevenueReceived' },
+          },
+        },
+      ]),
+      Project.aggregate([
+        { $match: { linkedDeal: null } },
+        {
+          $group: {
+            _id: null,
+            standaloneReceived: {
+              $sum: { $add: [{ $ifNull: ['$initialAmountReceived', 0] }, { $ifNull: ['$completionPaymentReceived', 0] }] },
+            },
           },
         },
       ]),
@@ -198,6 +216,8 @@ export const getDashboardStats = async (req, res, next) => {
       wonDealValue: 0,
       actualRevenueReceived: 0,
     };
+    const standaloneReceived = standaloneProjectsAgg[0]?.standaloneReceived || 0;
+    const totalReceivedSales = (dealStats.actualRevenueReceived || 0) + standaloneReceived;
 
     const todayPresent = todayAttendanceRecords.filter((a) => a.status === 'present').length;
     const todayLate = todayAttendanceRecords.filter((a) => a.status === 'late').length;
@@ -226,13 +246,13 @@ export const getDashboardStats = async (req, res, next) => {
           conversionRate,
           todayMeetings,
           upcomingMeetings,
-          pendingFollowups,
+          pendingFollowups: pendingFollowups + pendingLeadFollowups,
           pendingTasks,
           completedTasks,
           activeProjects,
           totalDealValue: dealStats.totalDealValue,
           wonDealValue: dealStats.wonDealValue,
-          actualRevenueReceived: dealStats.actualRevenueReceived,
+          actualRevenueReceived: totalReceivedSales,
         },
         charts: {
           monthlyGrowth: monthlyFormatted,
@@ -275,11 +295,17 @@ export const getEmployeeDashboardStats = async (req, res, next) => {
 
     const todayStr = `${todayStart.getFullYear()}-${String(todayStart.getMonth() + 1).padStart(2, '0')}-${String(todayStart.getDate()).padStart(2, '0')}`;
 
-    const [myLeads, myTasks, myMeetings, todayAttendance] = await Promise.all([
+    const [myLeads, myTasks, myMeetings, todayAttendance, pendingFollowUps] = await Promise.all([
       Lead.find({ assignedTo: employeeId, isDeleted: false }).sort({ updatedAt: -1 }),
       Task.find({ assignedTo: employeeId }).sort({ dueDate: 1 }),
       Meeting.find({ assignedEmployee: employeeId, startTimeUTC: { $gte: todayStart } }).sort({ startTimeUTC: 1 }),
       Attendance.findOne({ employee: employeeId, date: todayStr }),
+      Lead.find({
+        assignedTo: employeeId,
+        isDeleted: false,
+        nextFollowUpDate: { $ne: null, $lte: todayEnd },
+        status: { $nin: ['won', 'lost'] },
+      }).sort({ nextFollowUpDate: 1 }),
     ]);
 
     const activeTasks = myTasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
@@ -293,9 +319,11 @@ export const getEmployeeDashboardStats = async (req, res, next) => {
           activeTasks: activeTasks.length,
           completedTasks: completedTasks.length,
           todayMeetingsCount: myMeetings.filter((m) => m.startTimeUTC <= todayEnd).length,
+          pendingFollowUpsCount: pendingFollowUps.length,
         },
         attendanceToday: todayAttendance,
         recentLeads: myLeads.slice(0, 5),
+        pendingFollowUps,
         myTasks: myTasks.slice(0, 8),
         myMeetings: myMeetings.slice(0, 5),
       },
@@ -331,6 +359,69 @@ export const getManagerDashboardStats = async (req, res, next) => {
         teamMembers: teamEmployees,
       },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getSalesCommissions = async (req, res, next) => {
+  try {
+    const [employees, wonLeadsAgg, wonDeals, standaloneProjects] = await Promise.all([
+      Employee.find({ isDeleted: false }).select('fullName email employeeId designation department employmentStatus'),
+      Lead.aggregate([
+        { $match: { isDeleted: false, status: 'won', assignedTo: { $ne: null } } },
+        { $group: { _id: '$assignedTo', count: { $sum: 1 } } },
+      ]),
+      Deal.find({ status: 'won' }).select('owner closedBy value actualRevenueReceived'),
+      Project.find({ linkedDeal: null, salesAgent: { $ne: null } }).select(
+        'salesAgent budget initialAmountReceived completionPaymentReceived'
+      ),
+    ]);
+
+    const wonLeadMap = new Map(wonLeadsAgg.map((item) => [String(item._id), item.count]));
+
+    const statsMap = new Map();
+    employees.forEach((emp) => {
+      statsMap.set(String(emp._id), {
+        _id: emp._id,
+        fullName: emp.fullName,
+        email: emp.email,
+        employeeId: emp.employeeId,
+        designation: emp.designation,
+        department: emp.department,
+        employmentStatus: emp.employmentStatus,
+        closedLeadsCount: wonLeadMap.get(String(emp._id)) || 0,
+        closedDealsCount: 0,
+        totalContractValue: 0,
+        totalReceivedSales: 0,
+      });
+    });
+
+    wonDeals.forEach((deal) => {
+      const agentId = String(deal.closedBy || deal.owner);
+      const entry = statsMap.get(agentId);
+      if (entry) {
+        entry.closedDealsCount += 1;
+        entry.totalContractValue += deal.value || 0;
+        entry.totalReceivedSales += deal.actualRevenueReceived || 0;
+      }
+    });
+
+    standaloneProjects.forEach((proj) => {
+      const agentId = String(proj.salesAgent);
+      const entry = statsMap.get(agentId);
+      if (entry) {
+        const rec = (proj.initialAmountReceived || 0) + (proj.completionPaymentReceived || 0);
+        entry.totalContractValue += proj.budget || 0;
+        entry.totalReceivedSales += rec;
+      }
+    });
+
+    const agents = Array.from(statsMap.values()).sort(
+      (a, b) => b.totalReceivedSales - a.totalReceivedSales || b.closedLeadsCount - a.closedLeadsCount
+    );
+
+    return sendSuccess(res, { data: agents });
   } catch (error) {
     next(error);
   }

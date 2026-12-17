@@ -15,7 +15,7 @@ export const Settings = () => {
     workEndTime: '18:00',
     lateGracePeriodMinutes: 15,
     timezone: 'Asia/Karachi',
-    currency: 'USD',
+    currency: 'PKR',
   });
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
